@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { todayIso } from '../../domain/dates';
 import { formatCents, parseUserNumber } from '../../domain/money';
 import { fmtQty, holdingsValuation, portfolioSummary, realizedByYear, saveFxRate, type StockPosition } from '../../domain/stocks';
-import type { FxRate } from '../../domain/types';
+import type { FxRate, StockHolding } from '../../domain/types';
 import { errorText } from '../goals/shared';
 import { Button } from '../kit/Button';
 import { Card, CardHeader, PageHeader, Stat } from '../kit/Card';
@@ -29,14 +29,9 @@ export function StocksPage({ budget }: { budget: BudgetState }) {
   const [open, setOpen] = useState<Open>(null);
   const [showClosed, setShowClosed] = useState(false);
   const holdings = useMemo(() => (data?.holdings ?? []).filter((h) => !h.archived), [data]);
+  const archived = useMemo(() => (data?.holdings ?? []).filter((h) => h.archived), [data]);
   const rates = useMemo(() => data?.fxRates ?? [], [data]);
-  const summary = useMemo(() => {
-    try {
-      return { ok: portfolioSummary(holdings, rates) };
-    } catch (e) {
-      return { error: errorText(e) };
-    }
-  }, [holdings, rates]);
+  const s = useMemo(() => portfolioSummary(holdings, rates), [holdings, rates]);
   if (!data) return null;
 
   const newButton = (
@@ -44,9 +39,10 @@ export function StocksPage({ budget }: { budget: BudgetState }) {
       Nou valor
     </Button>
   );
-  const s = summary.ok;
   const currencies = [...new Set(holdings.map((h) => h.currency).filter((c) => c !== 'EUR'))].sort();
-  const years = s ? realizedByYear([...s.open, ...s.closed]) : [];
+  const years = realizedByYear([...s.open, ...s.closed]);
+  const view = (id: string) => setOpen({ mode: 'view', id });
+  const hidden = s.closed.length + archived.length;
   const brokers = data.accounts.filter((a) => holdings.some((h) => h.accountId === a.id));
   const viewing = open?.mode === 'view' ? data.holdings.find((h) => h.id === open.id) : undefined;
 
@@ -55,24 +51,17 @@ export function StocksPage({ budget }: { budget: BudgetState }) {
       <PageHeader
         title="Inversions"
         subtitle="Les teves accions, ETF i fons. Apunta les compres i vendes i, de tant en tant, el preu actual: el cost i els guanys es calculen (FIFO, com Hisenda)."
-        actions={holdings.length > 0 && newButton}
+        actions={holdings.length + archived.length > 0 && newButton}
       />
 
-      {summary.error && (
-        <Alert tone="neg" className="mb-6" title="Hi ha operacions que no quadren">
-          {summary.error}
-        </Alert>
-      )}
-
-      {holdings.length === 0 ? (
+      {holdings.length + archived.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-surface">
           <EmptyState icon="briefcase" title="Encara no has apuntat cap inversió" action={newButton}>
             Afegeix un valor (p.ex. AAPL o VWCE) i les compres que n'has fet.
           </EmptyState>
         </div>
       ) : (
-        s && (
-          <>
+        <>
             <Card className="mb-6 grid grid-cols-2 gap-5 p-5 sm:grid-cols-4 sm:p-6">
               <Stat label="Valor actual" value={formatCents(s.valueEurCents)} className="col-span-2 sm:col-span-1" hint={s.missingPrice.length ? `sense ${s.missingPrice.map((h) => h.symbol).join(', ')}` : undefined} />
               <Stat label="Invertit" value={formatCents(s.costEurCents)} size="md" hint="cost dels títols que tens" />
@@ -93,27 +82,33 @@ export function StocksPage({ budget }: { budget: BudgetState }) {
             )}
 
             <Card className="mb-6">
-              <CardHeader title="Posicions" subtitle={`${s.open.length} ${s.open.length === 1 ? 'valor' : 'valors'}`} />
-              {s.open.length === 0 ? (
-                <p className="px-5 py-6 text-sm text-ink-muted">Ara mateix no tens cap títol: ho has venut tot.</p>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {s.open.map((p) => (
-                    <PositionRow key={p.holding.id} p={p} total={s.valueEurCents} onClick={() => setOpen({ mode: 'view', id: p.holding.id })} />
-                  ))}
-                </ul>
-              )}
-              {s.closed.length > 0 && (
+              <CardHeader title="Valors" subtitle="Toca'n un per veure'n les operacions, corregir-lo (ticker, moneda, compte) o eliminar-lo." />
+              <ul className="divide-y divide-line">
+                {s.broken.map((b) => (
+                  <SimpleRow key={b.holding.id} holding={b.holding} detail={b.error} badge={<Badge tone="neg">no quadra</Badge>} onClick={() => view(b.holding.id)} />
+                ))}
+                {s.open.map((p) => (
+                  <PositionRow key={p.holding.id} p={p} total={s.valueEurCents} onClick={() => view(p.holding.id)} />
+                ))}
+                {s.empty.map((h) => (
+                  <SimpleRow key={h.id} holding={h} detail="Sense operacions: afegeix-hi la primera compra" badge={<Badge tone="warn">buit</Badge>} onClick={() => view(h.id)} />
+                ))}
+                {s.open.length + s.empty.length + s.broken.length === 0 && <li className="px-5 py-6 text-sm text-ink-muted">Ara mateix no tens cap títol: ho has venut tot.</li>}
+              </ul>
+              {hidden > 0 && (
                 <div className="border-t border-line px-5 py-3">
                   <button className="text-sm font-medium text-accent" onClick={() => setShowClosed((v) => !v)}>
-                    {showClosed ? 'Amagar' : 'Veure'} els venuts del tot ({s.closed.length})
+                    {showClosed ? 'Amagar' : 'Veure'} els venuts del tot i els arxivats ({hidden})
                   </button>
                 </div>
               )}
               {showClosed && (
                 <ul className="divide-y divide-line border-t border-line">
                   {s.closed.map((p) => (
-                    <PositionRow key={p.holding.id} p={p} total={0} onClick={() => setOpen({ mode: 'view', id: p.holding.id })} />
+                    <PositionRow key={p.holding.id} p={p} total={0} onClick={() => view(p.holding.id)} />
+                  ))}
+                  {archived.map((h) => (
+                    <SimpleRow key={h.id} holding={h} detail={`${h.trades.length} operacions`} badge={<Badge>arxivat</Badge>} onClick={() => view(h.id)} />
                   ))}
                 </ul>
               )}
@@ -154,8 +149,7 @@ export function StocksPage({ budget }: { budget: BudgetState }) {
                 </Card>
               )}
             </div>
-          </>
-        )
+        </>
       )}
 
       {open?.mode === 'new' && (
@@ -195,6 +189,25 @@ function PositionRow({ p, total, onClick }: { p: StockPosition; total: number; o
             </div>
           </div>
         )}
+        <Icon name="chevronRight" className="size-4 text-ink-faint opacity-0 transition group-hover:opacity-100" />
+      </button>
+    </li>
+  );
+}
+
+function SimpleRow({ holding: h, detail, badge, onClick }: { holding: StockHolding; detail: string; badge: ReactNode; onClick: () => void }) {
+  return (
+    <li>
+      <button className="group flex w-full items-center gap-4 px-4 py-3.5 text-left hover:bg-subtle/60 sm:px-5" onClick={onClick}>
+        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-subtle text-[11px] font-bold tracking-tight text-ink-muted">{h.symbol.slice(0, 5)}</div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{h.name || h.symbol}</span>
+            <Badge>{h.currency}</Badge>
+            {badge}
+          </div>
+          <div className="mt-0.5 truncate text-xs text-ink-muted">{detail}</div>
+        </div>
         <Icon name="chevronRight" className="size-4 text-ink-faint opacity-0 transition group-hover:opacity-100" />
       </button>
     </li>

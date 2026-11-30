@@ -20,6 +20,26 @@ describe('accions: posició i FIFO', () => {
     expect(() => saveHolding({ symbol: 'X', currency: 'dollars' }, 'x', [])).toThrow(/3 lletres/);
   });
 
+  it('es pot corregir la moneda encara que ja tingui operacions', () => {
+    const h = apple();
+    const eur = saveHolding({ symbol: 'AAPL', currency: 'EUR' }, h.id, [h], h);
+    expect(eur.currency).toBe('EUR');
+    expect(eur.trades.map((t) => [t.grossCents, t.eurRate])).toEqual([
+      [100000, undefined],
+      [60000, undefined],
+    ]);
+    expect(saveHolding({ symbol: 'AAPL', currency: 'USD' }, h.id, [eur], eur).trades[0].grossCents).toBe(100000);
+  });
+
+  it('un valor que no quadra o sense operacions no amaga la resta de la cartera', () => {
+    const empty = saveHolding({ symbol: 'NEW', currency: 'EUR' }, 'h_new', []);
+    const bad: StockHolding = { ...apple(), id: 'h_bad', symbol: 'BAD', trades: [{ id: 's', date: '2025-01-01T00:00:00', side: 'sell', quantity: 1, grossCents: 100, feeCents: 0 }] };
+    const s = portfolioSummary([apple(), empty, bad], [usd]);
+    expect(s.open.map((p) => p.holding.symbol)).toEqual(['AAPL']);
+    expect(s.empty.map((h) => h.symbol)).toEqual(['NEW']);
+    expect(s.broken.map((b) => b.holding.symbol)).toEqual(['BAD']);
+  });
+
   it('calcula títols, cost amb comissions i preu mitjà', () => {
     const p = stockPosition(apple(), [usd]);
     expect(p.quantity).toBe(15);

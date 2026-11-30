@@ -125,7 +125,7 @@ export function SummaryPanel({
           <span className="min-w-0 flex-1">
             <span className="font-medium">Pendent de cobrar: {formatCents(pendingTotal)}</span>
             <span className="block truncate text-xs text-ink-muted">
-              {[pendingRecoveryCents > 0 && `${formatCents(pendingRecoveryCents)} de despeses compartides`, pendingDebtCents > 0 && `${formatCents(pendingDebtCents)} de deutes`,
+              {[pendingRecoveryCents > 0 && `${formatCents(pendingRecoveryCents)} de devolucions`, pendingDebtCents > 0 && `${formatCents(pendingDebtCents)} de préstecs`,
                 pendingSharedCents > 0 && `${formatCents(pendingSharedCents)} de coses compartides`]
                 .filter(Boolean)
                 .join(' · ')}

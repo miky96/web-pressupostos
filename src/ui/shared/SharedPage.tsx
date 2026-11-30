@@ -68,7 +68,7 @@ export function SharedPage({ budget, onNavigate }: { budget: BudgetState; onNavi
     <section className="max-w-4xl">
       <PageHeader
         title="Compartit"
-        subtitle="Què tens amb cada persona: coses que pagueu entre diversos (un viatge, el pis, el cotxe, una subscripció a mitges) i els deutes. Al consum real només hi compta la teva part."
+        subtitle="Què tens amb cada persona: coses que pagueu entre diversos (un viatge, el pis, el cotxe, una subscripció a mitges) i els préstecs. Al consum real només hi compta la teva part."
         actions={newButton}
       />
 
@@ -174,7 +174,7 @@ function PeopleList({ people, onOpenItem, onOpenDebts }: { people: PersonPositio
     return (
       <div className="rounded-xl border border-dashed border-line-strong bg-surface">
         <EmptyState icon="users" title="Esteu en paus amb tothom">
-          Aquí veuràs què et deu cada persona (o què li deus) sumant els deutes i les coses compartides.
+          Aquí veuràs què et deu cada persona (o què li deus) sumant els préstecs i les coses compartides.
         </EmptyState>
       </div>
     );
@@ -194,7 +194,7 @@ function PeopleList({ people, onOpenItem, onOpenDebts }: { people: PersonPositio
                 <button className="group flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-subtle/60" onClick={onOpenDebts}>
                   <Icon name="banknote" className="size-4 text-ink-faint" />
                   <span className="min-w-0 flex-1 truncate">
-                    Deutes <span className="text-ink-muted">· {p.debts.length === 1 ? p.debts[0].reason || '1 deute' : `${p.debts.length} deutes`}</span>
+                    Préstecs <span className="text-ink-muted">· {p.debts.length === 1 ? p.debts[0].reason || '1 préstec' : `${p.debts.length} préstecs`}</span>
                   </span>
                   <BalanceText cents={p.debtCents} className="text-[13px]" />
                   <Icon name="chevronRight" className="size-4 text-ink-faint opacity-0 transition group-hover:opacity-100" />

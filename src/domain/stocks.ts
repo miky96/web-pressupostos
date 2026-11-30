@@ -164,10 +164,23 @@ export interface PortfolioSummary {
   missingPrice: StockHolding[];
   /** Monedes sense tipus de canvi. */
   missingRates: string[];
+  /** Valors creats però encara sense cap operació. */
+  empty: StockHolding[];
+  /** Valors amb operacions que no quadren (vendes de més): s'han d'obrir per arreglar-les. */
+  broken: { holding: StockHolding; error: string }[];
 }
 
+/** Un valor amb operacions que no quadren no impedeix veure la resta de la cartera. */
 export function portfolioSummary(holdings: StockHolding[], rates: FxRate[]): PortfolioSummary {
-  const positions = holdings.map((h) => stockPosition(h, rates));
+  const positions: StockPosition[] = [];
+  const broken: PortfolioSummary['broken'] = [];
+  for (const h of holdings) {
+    try {
+      positions.push(stockPosition(h, rates));
+    } catch (e) {
+      broken.push({ holding: h, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
   const open = positions.filter((p) => p.quantity > 0).sort((a, b) => (b.valueEurCents ?? b.costEurCents) - (a.valueEurCents ?? a.costEurCents));
   const priced = open.filter((p) => p.valueEurCents !== undefined);
   return {
@@ -178,7 +191,9 @@ export function portfolioSummary(holdings: StockHolding[], rates: FxRate[]): Por
     unrealizedEurCents: sum(priced.map((p) => p.unrealizedEurCents ?? 0)),
     realizedEurCents: sum(positions.map((p) => p.realizedEurCents)),
     missingPrice: open.filter((p) => p.priceCents === undefined).map((p) => p.holding),
-    missingRates: [...new Set(positions.filter((p) => p.eurRate === undefined).map((p) => p.holding.currency))].sort(),
+    missingRates: [...new Set(positions.filter((p) => p.eurRate === undefined && p.holding.trades.length > 0).map((p) => p.holding.currency))].sort(),
+    empty: holdings.filter((h) => h.trades.length === 0),
+    broken,
   };
 }
 
@@ -223,7 +238,6 @@ export function saveHolding(input: HoldingInput, id: string, existing: StockHold
   if (!symbol) throw new Error('Cal el ticker (p.ex. AAPL)');
   const currency = input.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('La moneda ha de ser un codi de 3 lletres (EUR, USD...)');
-  if (current && current.currency !== currency && current.trades.length) throw new Error("No pots canviar la moneda d'un valor que ja té operacions");
   if (existing.some((h) => h.id !== id && h.symbol === symbol && !h.archived)) throw new Error(`Ja tens ${symbol}`);
   return {
     id,
@@ -231,7 +245,9 @@ export function saveHolding(input: HoldingInput, id: string, existing: StockHold
     name: input.name?.trim() || undefined,
     currency,
     accountId: input.accountId || undefined,
-    trades: current?.trades ?? [],
+    // Canviar la moneda (p.ex. l'havies posat en EUR i era USD) manté els imports tal com els vas escriure.
+    // En EUR no té sentit el tipus de canvi de cada operació.
+    trades: (current?.trades ?? []).map((t) => (currency === 'EUR' && t.eurRate !== undefined ? { ...t, eurRate: undefined } : t)),
     lastPrice: current?.lastPrice,
     notes: input.notes?.trim() || undefined,
     archived: current?.archived,

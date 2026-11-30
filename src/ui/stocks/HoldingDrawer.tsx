@@ -398,6 +398,12 @@ export function HoldingForm({ budget, holding, onDone, onCancel }: { budget: Bud
         </select>
         <span className="hint">Opcional. Serveix per desar el valor de les accions com a valoració del compte.</span>
       </label>
+      {holding && holding.trades.length > 0 && currency.trim().toUpperCase() !== holding.currency && (
+        <Alert tone="warn">
+          Les {holding.trades.length} operacions es mantenen amb els mateixos imports, ara en {currency.trim().toUpperCase() || '…'}.
+          {currency.trim().toUpperCase() !== 'EUR' && ' Revisa el tipus de canvi de cadascuna (si el deixes buit, es fa servir l\'actual).'}
+        </Alert>
+      )}
       <label className="label">
         Notes
         <textarea className="input h-auto min-h-20 py-2" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" />

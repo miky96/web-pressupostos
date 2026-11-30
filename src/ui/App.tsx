@@ -31,7 +31,7 @@ const TABS: Record<string, { label: string; icon: IconName }> = {
   objectius: { label: 'Objectius', icon: 'target' },
   subscripcions: { label: 'Subscripcions', icon: 'repeat' },
   compartit: { label: 'Compartit', icon: 'split' },
-  deutes: { label: 'Deutes', icon: 'users' },
+  deutes: { label: 'Préstecs', icon: 'users' },
   importar: { label: 'Importar', icon: 'upload' },
   categories: { label: 'Categories', icon: 'tag' },
   regles: { label: 'Regles', icon: 'sliders' },
@@ -163,7 +163,7 @@ export function App({ repo, account }: { repo: BudgetRepository; account?: Accou
               </button>
             }
           >
-            Ara qui et deu què d'un sopar o unes entrades es porta des de Compartit. A Deutes només hi queden els préstecs.
+            Ara qui et deu què d'un sopar o unes entrades es porta des de Compartit. A Préstecs només hi queden els diners que has deixat.
           </Alert>
         )}
         {!budget.data && <div className="py-20 text-center text-sm text-ink-muted">Carregant…</div>}
