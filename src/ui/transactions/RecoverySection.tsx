@@ -81,7 +81,7 @@ export function RecoverySection({ tx, budget, onOpenTx }: { tx: Transaction; bud
     <section className="space-y-3 rounded-xl border border-line p-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Icon name="link" className="size-4 text-ink-muted" />
-        {tx.kind === 'loan' ? 'Deute' : isRecoverableExpense(tx) ? 'Recuperació' : "D'on ve aquest retorn?"}
+        {tx.kind === 'loan' ? 'Préstec' : isRecoverableExpense(tx) ? 'Recuperació' : "D'on ve aquest retorn?"}
       </h3>
       {error && (
         <Alert tone="neg" onClose={() => setError(null)}>
@@ -118,6 +118,8 @@ function ExpenseRecovery({
   const status = recoveryStatus(tx, recoveriesByExpense(txs).get(tx.id));
   const [loanForm, setLoanForm] = useState(false);
   const [splitting, setSplitting] = useState(false);
+  const [showExpected, setShowExpected] = useState(false);
+  const expectedOpen = showExpected || !!tx.expectedBackCents || status.recoveries.length > 0;
   const [split, setSplit] = useState<SplitState>(() => initialSplit(todayIso().slice(0, 10)));
   const saveExpected = (cents: number) => cents !== (tx.expectedBackCents ?? 0) && apply(() => ({ txs: [setExpectedBack(tx, cents)] }));
 
@@ -151,12 +153,22 @@ function ExpenseRecovery({
         </div>
       ) : (
         status.recoveries.length === 0 && (
-          <Button size="sm" icon="users" onClick={() => setSplitting(true)}>
-            Repartir entre persones
-          </Button>
+          <div className="space-y-1">
+            <Button size="sm" variant="primary" icon="users" onClick={() => setSplitting(true)}>
+              Repartir entre persones
+            </Button>
+            <p className="hint">Un sopar, unes entrades... Es crea a Compartit i hi podràs enllaçar els Bizums de cadascú.</p>
+          </div>
         )
       )}
 
+      {!expectedOpen && !splitting && (
+        <button className="block text-xs font-medium text-accent" onClick={() => setShowExpected(true)}>
+          Només n'espero una devolució (botiga, feina...)
+        </button>
+      )}
+
+      {expectedOpen && (
       <label className="label">
         Espero recuperar (€)
         <div className="flex gap-2">
@@ -172,8 +184,9 @@ function ExpenseRecovery({
             Tot
           </Button>
         </div>
-        <span className="hint">La part que pagues per altres o que et tornaran. A la vista de consum, ja no compta com a despesa teva.</span>
+        <span className="hint">Una devolució o reemborsament sense persones (botiga, festival, feina). A la vista de consum, ja no compta com a despesa teva.</span>
       </label>
+      )}
 
       {(status.expectedCents > 0 || status.recoveredCents > 0) && (
         <dl className="grid grid-cols-3 gap-2 rounded-lg bg-subtle px-3 py-2 text-xs">
@@ -220,7 +233,7 @@ function ExpenseRecovery({
           <LoanForm tx={tx} debts={debts} apply={apply} onCancel={() => setLoanForm(false)} />
         ) : (
           <button className="text-xs font-medium text-accent" onClick={() => setLoanForm(true)}>
-            Eren diners que has deixat a algú? Convertir en deute
+            Eren diners que has deixat a algú? Convertir en préstec
           </button>
         )
       )}
@@ -250,10 +263,10 @@ function LoanForm({ tx, debts, apply, onCancel }: { tx: Transaction; debts: Debt
           <option key={p} value={p} />
         ))}
       </datalist>
-      <p className="hint">Es crearà un deute de {formatCents(-tx.amountCents)} i aquest moviment deixarà de comptar com a despesa.</p>
+      <p className="hint">Es crearà un préstec de {formatCents(-tx.amountCents)} i aquest moviment deixarà de comptar com a despesa.</p>
       <div className="flex gap-2">
         <Button size="sm" variant="primary" type="submit">
-          Crear deute
+          Crear préstec
         </Button>
         <Button size="sm" onClick={onCancel}>
           Cancel·lar
@@ -326,7 +339,7 @@ function IncomingLink({
   return (
     <div className="space-y-3">
       <p className="text-xs text-ink-muted">
-        Enllaça'l a la compra que recupera (comptarà el mes de la compra), a una cosa compartida on et deuen diners o al deute que salda (no comptarà com a ingrés).
+        Enllaça'l a la compra que recupera (comptarà el mes de la compra), a una cosa compartida on et deuen diners o al préstec que salda (no comptarà com a ingrés).
       </p>
       {settlements.length > 0 && (
         <ul className="divide-y divide-line rounded-lg border border-line">
@@ -374,9 +387,9 @@ function IncomingLink({
       </div>
       {openDebts.length > 0 && (
         <label className="label">
-          O és el retorn d'un deute
+          O és el retorn d'un préstec
           <select className="input" value="" onChange={(e) => e.target.value && linkToDebt(openDebts.find((d) => d.id === e.target.value)!)}>
-            <option value="">Tria un deute…</option>
+            <option value="">Tria un préstec…</option>
             {openDebts.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.person} · {d.reason || 'Sense motiu'} · en queden {formatCents(pendingCents(d))}
@@ -390,7 +403,7 @@ function IncomingLink({
 }
 
 function SuggestionRow({ s, onLink }: { s: LinkSuggestion; onLink: () => void }) {
-  const title = s.type === 'expense' ? s.expense.description : `Deute de ${s.debt.person}${s.debt.reason ? ` · ${s.debt.reason}` : ''}`;
+  const title = s.type === 'expense' ? s.expense.description : `Préstec a ${s.debt.person}${s.debt.reason ? ` · ${s.debt.reason}` : ''}`;
   const date = s.type === 'expense' ? s.expense.date : s.debt.date;
   // Per a una despesa compartida interessa el que queda per cobrar, no el total.
   const amount = s.type === 'expense' ? s.status.pendingCents || s.status.grossCents : s.pendingCents;
@@ -415,7 +428,7 @@ function SuggestionRow({ s, onLink }: { s: LinkSuggestion; onLink: () => void })
 
 function LoanLink({ tx, link, txs, apply }: { tx: Transaction; link?: DebtLink; txs: Transaction[]; apply: Apply }) {
   if (!link) {
-    return <p className="text-sm text-ink-muted">Marcat com a préstec però no està lligat a cap deute. No compta ni com a ingrés ni com a despesa.</p>;
+    return <p className="text-sm text-ink-muted">Marcat com a préstec però no està lligat a cap préstec. No compta ni com a ingrés ni com a despesa.</p>;
   }
   const { debt, role, repaymentId } = link;
   const undo = () =>
@@ -431,15 +444,15 @@ function LoanLink({ tx, link, txs, apply }: { tx: Transaction; link?: DebtLink; 
   return (
     <div className="space-y-2 text-sm">
       <p>
-        {role === 'origin' ? 'Diners deixats a ' : 'Retorn del deute de '}
+        {role === 'origin' ? 'Diners deixats a ' : 'Retorn del préstec a '}
         <span className="font-medium">{debt.person}</span>
         {debt.reason && <span className="text-ink-muted"> · {debt.reason}</span>}
       </p>
       <p className="text-xs text-ink-muted">
-        {pendingCents(debt) > 0 ? `En queden ${formatCents(pendingCents(debt))} per tornar.` : 'Deute saldat.'} No compta ni com a ingrés ni com a despesa.
+        {pendingCents(debt) > 0 ? `En queden ${formatCents(pendingCents(debt))} per tornar.` : 'Préstec saldat.'} No compta ni com a ingrés ni com a despesa.
       </p>
       <button className="text-xs font-medium text-accent" onClick={undo}>
-        {role === 'origin' ? 'Desfer: tornar a ser despesa (el deute es manté)' : 'Desfer: treure aquest retorn del deute'}
+        {role === 'origin' ? 'Desfer: tornar a ser despesa (el préstec es manté)' : 'Desfer: treure aquest retorn del préstec'}
       </button>
     </div>
   );

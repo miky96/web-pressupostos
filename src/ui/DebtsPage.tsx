@@ -48,6 +48,7 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
   const { data } = budget;
   const [open, setOpen] = useState<Open>(null);
   const [showSettled, setShowSettled] = useState(false);
+  const [selected, setSelected] = useState<Set<string> | null>(null);
   const debts = useMemo(() => data?.debts ?? [], [data]);
   const summary = useMemo(() => summarizeDebts(debts), [debts]);
   const shared = useMemo(() => pendingRecoveries(data?.transactions ?? []), [data]);
@@ -56,10 +57,36 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
 
   const settled = debts.filter(isSettled).sort((a, b) => (lastRepaymentDate(b) ?? b.date).localeCompare(lastRepaymentDate(a) ?? a.date));
   const openDebt = open?.mode === 'view' ? debts.find((d) => d.id === open.id) : undefined;
+  const selecting = selected !== null;
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  /** Elimina diversos préstecs (p.ex. els antics de sopars i entrades, ara a Compartit). */
+  async function removeMany(list: Debt[]) {
+    if (!list.length) return;
+    const released = list.flatMap((d) => releaseDebtTxs(d, data!.transactions));
+    const what = list.length === 1 ? `el préstec de ${list[0].person} (${formatCents(list[0].amountCents)})` : `${list.length} préstecs`;
+    const extra = released.length ? `\n\nEls ${released.length} moviments enllaçats tornaran a comptar com a despesa o reemborsament (els retorns quedaran per revisar).` : '';
+    if (!window.confirm(`Eliminar ${what}?${extra}`)) return;
+    const ok = await budget.run(async (repo) => {
+      await repo.deleteDebts(list.map((d) => d.id));
+      if (released.length) await repo.upsertTransactions(released);
+    });
+    if (ok) setSelected(null);
+  }
 
   const debtRow = (d: Debt) => (
     <li key={d.id}>
-      <button className="group flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-subtle/60" onClick={() => setOpen({ mode: 'view', id: d.id })}>
+      <button
+        className={cx('group flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-subtle/60', selected?.has(d.id) && 'bg-accent-soft/40')}
+        onClick={() => (selecting ? toggle(d.id) : setOpen({ mode: 'view', id: d.id }))}
+      >
+        {selecting && <input type="checkbox" className="checkbox" checked={selected.has(d.id)} readOnly tabIndex={-1} aria-label="Seleccionar" />}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{d.reason || 'Sense motiu'}</div>
           <div className="mt-0.5 text-xs text-ink-muted">
@@ -93,14 +120,32 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
   return (
     <section className="max-w-4xl">
       <PageHeader
-        title="Deutes"
-        subtitle="Diners que has deixat a algú (pots crear-los des d'un Bizum enviat). Les despeses que pagues per altres es porten des de Compartit. Enllaça els Bizums que et fan perquè no comptin com a ingrés."
+        title="Préstecs"
+        subtitle="Diners que has deixat a algú (pots crear-los des d'un Bizum enviat). Els sopars, entrades i altres despeses que pagues per altres es porten des de Compartit. Enllaça els Bizums que et tornen perquè no comptin com a ingrés."
         actions={
-          <Button variant="primary" icon="plus" onClick={() => setOpen({ mode: 'new' })}>
-            Nou deute
-          </Button>
+          <>
+            {debts.length > 0 && (
+              <Button icon={selecting ? 'x' : 'check'} onClick={() => setSelected(selecting ? null : new Set())}>
+                {selecting ? 'Cancel·lar' : 'Seleccionar'}
+              </Button>
+            )}
+            <Button variant="primary" icon="plus" onClick={() => setOpen({ mode: 'new' })}>
+              Nou préstec
+            </Button>
+          </>
         }
       />
+
+      {selecting && (
+        <div className="sticky top-2 z-10 mb-6 flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-card">
+          <span className="min-w-0 flex-1 text-sm">
+            {selected.size ? `${selected.size} seleccionats` : 'Toca els préstecs que vulguis eliminar (p.ex. sopars o entrades antics que ja es porten a Compartit).'}
+          </span>
+          <Button variant="danger" icon="trash" disabled={!selected.size} onClick={() => removeMany(debts.filter((d) => selected.has(d.id)))}>
+            Eliminar
+          </Button>
+        </div>
+      )}
 
       {shared.length > 0 && <SharedExpenses items={shared} total={sharedPending} budget={budget} />}
 
@@ -111,7 +156,7 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
             title={shared.length ? 'Cap préstec pendent' : 'Ningú et deu diners'}
             action={
               <Button variant="primary" icon="plus" onClick={() => setOpen({ mode: 'new' })}>
-                Apuntar un deute
+                Apuntar un préstec
               </Button>
             }
           >
@@ -140,11 +185,11 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{p.person}</div>
                     <div className="text-xs text-ink-muted">
-                      {p.debts.length} {p.debts.length === 1 ? 'deute pendent' : 'deutes pendents'}
+                      {p.debts.length} {p.debts.length === 1 ? 'préstec pendent' : 'préstecs pendents'}
                     </div>
                   </div>
                   <div className="amount text-lg font-semibold">{formatCents(p.pendingCents)}</div>
-                  <Button variant="ghost" size="sm" icon="plus" onClick={() => setOpen({ mode: 'new', person: p.person })} aria-label={`Nou deute de ${p.person}`} title="Nou deute d'aquesta persona" />
+                  <Button variant="ghost" size="sm" icon="plus" onClick={() => setOpen({ mode: 'new', person: p.person })} aria-label={`Nou préstec a ${p.person}`} title="Nou préstec a aquesta persona" />
                 </div>
                 <ul className="divide-y divide-line">{p.debts.map(debtRow)}</ul>
               </Card>
@@ -153,10 +198,17 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
 
           {settled.length > 0 && (
             <div className="mt-8">
-              <button className="mb-3 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink" onClick={() => setShowSettled((s) => !s)}>
-                <Icon name={showSettled ? 'chevronDown' : 'chevronRight'} className="size-4" />
-                Saldats ({settled.length})
-              </button>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <button className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink" onClick={() => setShowSettled((s) => !s)}>
+                  <Icon name={showSettled ? 'chevronDown' : 'chevronRight'} className="size-4" />
+                  Saldats ({settled.length})
+                </button>
+                {showSettled && (
+                  <Button size="sm" variant="ghost" icon="trash" onClick={() => removeMany(settled)} title="Eliminar tots els préstecs ja saldats">
+                    Eliminar tots
+                  </Button>
+                )}
+              </div>
               {showSettled && (
                 <ul className="divide-y divide-line rounded-xl border border-line bg-surface opacity-80 shadow-card">
                   {settled.map((d) => debtRow({ ...d, reason: `${d.person} · ${d.reason || 'Sense motiu'}` }))}
@@ -168,7 +220,7 @@ export function DebtsPage({ budget }: { budget: BudgetState }) {
       )}
 
       {open?.mode === 'new' && (
-        <Drawer open onClose={() => setOpen(null)} title="Nou deute" subtitle="Diners que has deixat">
+        <Drawer open onClose={() => setOpen(null)} title="Nou préstec" subtitle="Diners que has deixat">
           <DebtForm budget={budget} initialPerson={open.person} onDone={(id) => setOpen({ mode: 'view', id })} onCancel={() => setOpen(null)} />
         </Drawer>
       )}
@@ -225,7 +277,7 @@ function DebtForm({ budget, debt, initialPerson, onDone, onCancel }: { budget: B
       </div>
       <label className="label">
         Motiu
-        <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="p.ex. Entrades del concert" />
+        <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="p.ex. Per pagar el lloguer" />
       </label>
       <label className="label">
         Notes
@@ -298,7 +350,7 @@ function DebtDrawer({ budget, debt, onClose }: { budget: BudgetState; debt: Debt
   async function remove() {
     const released = releaseDebtTxs(debt, txs);
     const extra = released.length ? `\n\nEls ${released.length} moviments enllaçats tornaran a comptar com a despesa o reemborsament.` : '';
-    if (!window.confirm(`Eliminar el deute de ${debt.person} (${formatCents(debt.amountCents)})?${extra}`)) return;
+    if (!window.confirm(`Eliminar el préstec de ${debt.person} (${formatCents(debt.amountCents)})?${extra}`)) return;
     await budget.run(async (repo) => {
       await repo.deleteDebts([debt.id]);
       if (released.length) await repo.upsertTransactions(released);
@@ -405,7 +457,7 @@ function DebtDrawer({ budget, debt, onClose }: { budget: BudgetState; debt: Debt
                       </li>
                     ))}
                   </ul>
-                  <p className="hint">Així el Bizum no compta com a ingrés ni com a devolució: només salda el deute.</p>
+                  <p className="hint">Així el Bizum no compta com a ingrés ni com a devolució: només salda el préstec.</p>
                 </div>
               )}
             </section>
@@ -449,7 +501,7 @@ function SharedExpenses({ items, total, budget }: { items: RecoveryStatus[]; tot
     <Card className="mb-8">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
-          <div className="font-semibold">Despeses compartides pendents</div>
+          <div className="font-semibold">Devolucions pendents</div>
           <div className="text-xs text-ink-muted">Enllaça els Bizums des del detall del moviment a Moviments.</div>
         </div>
         <div className="amount text-lg font-semibold">{formatCents(total)}</div>
